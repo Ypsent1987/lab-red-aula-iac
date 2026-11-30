@@ -61,16 +61,16 @@ variable "availability_zone_b" {
 }
 
 # Versión funcional que mostrará el portal del laboratorio.
-# Comenzamos con v1; v2 se usará para demostrar el reemplazo gradual.
+# La recuperación planificada vuelve a v1 mediante reemplazo escalonado.
 variable "portal_version" {
   description = "Versión funcional del portal Red Aula U2."
   type        = string
-  default     = "v2"
+  default     = "v1"
 }
 
 # Identifica la compilación instalada en cada instancia.
 variable "build_ref" {
   description = "Referencia de la compilación del portal."
   type        = string
-  default     = "red-aula-u2-v2-001"
+  default     = "red-aula-u2-v1-001"
 }
