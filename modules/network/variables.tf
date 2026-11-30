@@ -20,3 +20,17 @@ variable "availability_zone" {
   description = "Zona de disponibilidad utilizada por la subred publica."
   type        = string
 }
+
+# Recibe el bloque de la segunda subred desde el modulo raiz.
+# Asi el modulo de red no fija el direccionamiento del caso demostrativo.
+variable "public_subnet_b_cidr" {
+  description = "Bloque CIDR asignado a la segunda subred publica."
+  type        = string
+}
+
+# Recibe una zona distinta de la utilizada por la primera subred.
+# La zona se eligio tras consultar los tipos ofrecidos en AWS.
+variable "availability_zone_b" {
+  description = "Zona de disponibilidad de la segunda subred publica."
+  type        = string
+}

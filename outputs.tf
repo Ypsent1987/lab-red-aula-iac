@@ -1,27 +1,29 @@
-# Identificador de la instancia EC2 creada por el laboratorio.
-
-output "instance_id" {
-  description = "Identificador de la instancia EC2 del portal."
-  value       = module.compute.instance_id
+# Dirección pública del balanceador que recibe las visitas al portal.
+output "alb_dns_name" {
+  description = "Nombre DNS público del balanceador Red Aula U2."
+  value       = module.load_balancer.dns_name
 }
 
-# Direccion IPv4 publica asignada a la instancia.
-
-output "public_ip" {
-  description = "Direccion IPv4 publica utilizada para acceder al portal."
-  value       = module.compute.public_ip
-}
-
-# Nombre DNS publico entregado por AWS.
-
-output "public_dns" {
-  description = "Nombre DNS publico de la instancia EC2."
-  value       = module.compute.public_dns
-}
-
-# URL HTTP directa del portal desplegado.
-
+# URL para probar el portal a través del balanceador.
 output "portal_url" {
-  description = "URL HTTP del portal desplegado por Terraform."
-  value       = "http://${module.compute.public_ip}"
+  description = "URL HTTP del portal Red Aula U2."
+  value       = "http://${module.load_balancer.dns_name}"
+}
+
+# Identifica el grupo que mantiene las instancias del portal.
+output "autoscaling_group_name" {
+  description = "Nombre del grupo de Auto Scaling."
+  value       = module.compute_group.autoscaling_group_name
+}
+
+# Permite comprobar qué versión de plantilla utiliza el grupo.
+output "launch_template_version" {
+  description = "Versión de la plantilla de lanzamiento."
+  value       = module.compute_group.launch_template_version
+}
+
+# Registra la imagen elegida para iniciar las instancias.
+output "ami_id" {
+  description = "Identificador de la imagen Amazon Linux 2023."
+  value       = module.compute_group.ami_id
 }
