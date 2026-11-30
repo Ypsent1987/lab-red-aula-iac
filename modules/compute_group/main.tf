@@ -47,16 +47,6 @@ resource "aws_autoscaling_group" "web" {
     propagate_at_launch = true
   }
 
-
-  # Al cambiar la version de la plantilla, reemplaza las EC2 gradualmente.
-  # Conserva las dos de base y admite una tercera temporal.
-  instance_refresh {
-    strategy = "Rolling"
-
-    preferences {
-      min_healthy_percentage = 100
-      max_healthy_percentage = 150
-      instance_warmup        = 60
-    }
-  }
+  # AWS Academy bloquea StartInstanceRefresh. El reemplazo escalonado se
+  # ejecuta y verifica por separado con la plantilla y Auto Scaling.
 }
