@@ -58,6 +58,6 @@ while ($true) {
         error = $failure
     } | Export-Csv -Path $log -NoTypeInformation -Append -Encoding UTF8
 
-    Write-Host "$utc desired=$desired asg_healthy=$asgHealthy target_healthy=$targetHealthy template=$template error=$failure"
+    Write-Host "$utc desired=$desired asg_healthy=$asgHealthy target_healthy=$targetHealthy template=$template instances=$instances error=$failure"
     Start-Sleep -Seconds 10
 }
