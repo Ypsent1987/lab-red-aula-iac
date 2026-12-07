@@ -1,7 +1,7 @@
 # DNS que AWS asignara al balanceador.
 # Sera el endpoint publico del portal.
 output "dns_name" {
-  description = "Nombre DNS del balanceador Red Aula U2."
+  description = "Nombre DNS del balanceador Red Aula U3."
   value       = aws_lb.this.dns_name
 }
 

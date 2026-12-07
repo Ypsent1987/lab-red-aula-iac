@@ -102,7 +102,7 @@ resource "aws_security_group" "web" {
 # Se separa del grupo de las instancias para controlar cada acceso.
 resource "aws_security_group" "alb" {
   name_prefix = "${var.name_prefix}-alb-"
-  description = "Control de trafico del balanceador Red Aula U2."
+  description = "Control de trafico del balanceador Red Aula U3."
   vpc_id      = aws_vpc.this.id
 
   tags = {
@@ -110,16 +110,27 @@ resource "aws_security_group" "alb" {
   }
 }
 
-# Permite HTTP publico hacia el balanceador.
+# Permite HTTP desde el origen autorizado hacia el balanceador.
 # Las instancias tendran una regla distinta, limitada al grupo del ALB.
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   security_group_id = aws_security_group.alb.id
 
-  description = "Permite HTTP publico hacia el balanceador."
+  description = "Permite HTTP desde el origen autorizado."
   ip_protocol = "tcp"
   from_port   = 80
   to_port     = 80
-  cidr_ipv4   = "0.0.0.0/0"
+  cidr_ipv4   = var.allowed_http_cidr
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_http_observer" {
+  count             = var.observer_http_cidr == var.allowed_http_cidr ? 0 : 1
+  security_group_id = aws_security_group.alb.id
+
+  description = "Permite HTTP desde CloudShell para observacion."
+  ip_protocol = "tcp"
+  from_port   = 80
+  to_port     = 80
+  cidr_ipv4   = var.observer_http_cidr
 }
 
 # Permite HTTP a las instancias solo cuando proviene del ALB.

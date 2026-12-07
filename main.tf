@@ -10,6 +10,8 @@ module "network" {
   availability_zone    = var.availability_zone
   public_subnet_b_cidr = var.public_subnet_b_cidr
   availability_zone_b  = var.availability_zone_b
+  allowed_http_cidr    = var.allowed_http_cidr
+  observer_http_cidr   = var.observer_http_cidr
 
 }
 
@@ -27,7 +29,7 @@ module "load_balancer" {
   alb_security_group_id = module.network.alb_security_group_id
 }
 
-# Despliega dos instancias del portal en las subredes públicas.
+# Despliega dos instancias del portal U3 en las subredes publicas.
 # El grupo las registra como destinos del balanceador.
 module "compute_group" {
   source = "./modules/compute_group"
@@ -43,10 +45,11 @@ module "compute_group" {
 
   # Inserta la versión y la compilación en el script de arranque.
   user_data = templatefile(
-    "${path.module}/user_data/user_data_red_aula_u2_aws.sh.tftpl",
+    "${path.module}/user_data/user_data_red_aula_u3_aws.sh.tftpl",
     {
-      portal_version = var.portal_version
-      build_ref      = var.build_ref
+      portal_version       = var.portal_version
+      build_ref            = var.build_ref
+      portal_html_gzip_b64 = base64gzip(file("${path.module}/portal/index.html"))
     }
   )
 }

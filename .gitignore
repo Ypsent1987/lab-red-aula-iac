@@ -1,23 +1,19 @@
-# Terraform working directory
+# Terraform local
 .terraform/
-
-# Terraform state
 *.tfstate
 *.tfstate.*
-
-# Terraform plan files
 *.tfplan
 plan.bin
-
-# Variable files that may contain sensitive values
+plan.out
+tfplan
+crash.log
+crash.*.log
 *.tfvars
 *.tfvars.json
-
-# Terraform CLI configuration
 .terraformrc
 terraform.rc
 
-# Credentials and private keys
+# Credenciales y claves
 *.pem
 *.key
 *.p12
@@ -27,25 +23,13 @@ credentials.*
 secrets
 secrets.*
 
-# OS and temporary files
+# Evidencia generada: revisar antes de agregar manualmente
+evidencias/aws/u3-*.csv
+
+# Archivos temporales
 .DS_Store
 Thumbs.db
 *.swp
 *.tmp
-
-# Terraform working directory
-.terraform/
-
-# Terraform state
-*.tfstate
-*.tfstate.*
-*.tfstate.backup
-
-# Terraform crash logs
-crash.log
-crash.*.log
-
-# Saved Terraform plans
-*.tfplan
-tfplan
-plan.out
+__pycache__/
+*.pyc

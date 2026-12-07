@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Red Aula U3 | Salud y recuperación</title>
+  <style>
+    :root{font-family:Segoe UI,Arial,sans-serif;color:#173047;background:#f3f6fa}
+    *{box-sizing:border-box}body{margin:0}main{max-width:1180px;margin:auto;padding:28px 24px 52px}
+    header{background:#122b46;color:white;padding:30px 36px;border-bottom:5px solid #eaa742}
+    header .inner{max-width:1132px;margin:auto}h1{font-size:40px;margin:12px 0 7px;line-height:1.15}
+    header p{color:#d9e7f4;font-size:17px;margin:0;line-height:1.5}
+    .eyebrow{font-size:12px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:#ffd990}
+    .status-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+    .pill{border:1px solid #647d99;border-radius:99px;padding:7px 13px;font-size:13px;font-weight:700}
+    .pill.live{background:#e6f7ee;border-color:#9bd7b2;color:#176641}
+    .pill.preview{background:#fff3dc;border-color:#eec77b;color:#654918}
+    .intro{display:grid;grid-template-columns:1.5fr 1fr;gap:18px;margin:24px 0}
+    .card{background:white;border:1px solid #d7e1eb;border-radius:17px;padding:23px 25px;box-shadow:0 5px 20px #19334b0a}
+    h2{font-size:22px;margin:0 0 10px}h3{font-size:17px;margin:0 0 8px}p{line-height:1.55}
+    .muted{color:#53687d}.small{font-size:14px}.intro p{margin:0}
+    .identity{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:18px}
+    .metric{background:white;border:1px solid #d7e1eb;border-radius:13px;padding:16px 18px;min-height:95px}
+    .metric .label{font-size:12px;font-weight:800;color:#64768a;text-transform:uppercase;letter-spacing:.07em}
+    .metric .value{font-size:18px;font-weight:700;margin-top:11px;overflow-wrap:anywhere}
+    .grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
+    .callout{background:#fff8ed;border:1px solid #efd09b;border-left:5px solid #dd8b34;border-radius:11px;padding:16px 18px;margin:19px 0}
+    .callout strong{display:block;margin-bottom:5px}.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:19px 0}
+    .step{background:#edf4fb;border-radius:12px;padding:15px;border:1px solid #cbdceb}
+    .step b{display:block;color:#1b5c9b;font-size:12px;margin-bottom:8px}.step span{font-size:14px;line-height:1.4}
+    .checks{margin:20px 0 10px}.checks label{display:block;margin:12px 0;font-size:14px;line-height:1.45}
+    input[type=checkbox]{width:17px;height:17px;vertical-align:middle;margin:0 8px 2px 0;accent-color:#be572f}
+    button{border:0;border-radius:9px;padding:12px 19px;font-size:15px;font-weight:800;color:white;background:#b64b2c;cursor:pointer}
+    button:disabled{background:#9cabb9;cursor:not-allowed}.button-row{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+    .plain-link{color:#1a609f;font-weight:700;text-decoration:none}.plain-link:hover{text-decoration:underline}
+    .value-block{background:#10283b;color:#d7f4e7;border-radius:11px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:105px;font:13px/1.5 Consolas,monospace}
+    ul{padding-left:20px;line-height:1.7}.footer{font-size:13px;color:#627589;margin-top:25px}
+    @media(max-width:800px){h1{font-size:30px}.intro,.grid{grid-template-columns:1fr}.identity{grid-template-columns:repeat(2,1fr)}.flow{grid-template-columns:1fr}}
+    @media(max-width:480px){main{padding:18px 13px 38px}header{padding:24px 18px}.identity{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header><div class="inner">
+    <div class="eyebrow">AWS · Laboratorio Red Aula · Unidad 3</div>
+    <h1>Salud y recuperación del portal</h1>
+    <p>Observe cómo una falla local cambia la salud de un destino y cómo responde la infraestructura.</p>
+    <div class="status-row"><span class="pill" id="mode">Consultando AWS…</span><span class="pill" id="health-pill">Salud: sin datos</span></div>
+  </div></header>
+  <main>
+    <div class="intro">
+      <section class="card"><h2>¿Qué muestra este ejemplo?</h2><p>Dos instancias atienden el mismo portal detrás de un Application Load Balancer. El botón provoca una falla <strong>solo en la instancia que recibe la solicitud</strong>. El botón no crea, termina ni repara recursos: la recuperación debe observarse en el Target Group y el Auto Scaling Group.</p></section>
+      <section class="card"><h2>Antes de probar</h2><p>Confirme dos destinos saludables, capacidad de reemplazo, presupuesto y tiempo de laboratorio. Mantenga abierto un observador HTTP independiente y registre la actividad del grupo.</p></section>
+    </div>
+    <section class="identity" aria-label="Identidad de la respuesta">
+      <div class="metric"><div class="label">Instancia que responde</div><div class="value" id="instance">Sin datos</div></div>
+      <div class="metric"><div class="label">Zona</div><div class="value" id="zone">Sin datos</div></div>
+      <div class="metric"><div class="label">IP privada</div><div class="value" id="ip">Sin datos</div></div>
+      <div class="metric"><div class="label">Versión / build</div><div class="value" id="build">Sin datos</div></div>
+    </section>
+    <div class="grid">
+      <section class="card">
+        <h2>Falla controlada</h2>
+        <p class="muted">La instancia receptora devolverá HTTP 503 en <code>/health</code> y <code>/api/check</code>. El proceso continuará activo para que el balanceador detecte la condición.</p>
+        <div class="flow">
+          <div class="step"><b>01 · INYECCIÓN</b><span>El operador confirma el ID y activa la falla local.</span></div>
+          <div class="step"><b>02 · DETECCIÓN</b><span>El Target Group registra el destino no saludable.</span></div>
+          <div class="step"><b>03 · RECUPERACIÓN</b><span>El ASG con salud ELB reemplaza la instancia y verifica el nuevo destino.</span></div>
+        </div>
+        <div class="callout"><strong>La recuperación no se acredita con el botón.</strong>Compruebe ID anterior y nuevo, eventos del ASG, destinos saludables y respuestas HTTP del mismo endpoint.</div>
+        <div class="checks">
+          <label><input id="confirm-base" type="checkbox"> Confirmé la capacidad inicial y al menos dos destinos saludables.</label>
+          <label><input id="confirm-time" type="checkbox"> Tengo tiempo suficiente para observar la recuperación y destruir los recursos.</label>
+        </div>
+        <div class="button-row"><button id="fault-button" disabled>Iniciar falla en esta instancia</button><span class="small muted" id="button-note">Esperando identidad y confirmaciones.</span></div>
+      </section>
+      <aside>
+        <section class="card"><h2>Estado observado</h2><div class="value-block" id="details">Esperando respuesta del portal…</div><p class="small muted">Esta vista identifica la respuesta actual. El ALB puede dirigir la siguiente solicitud a otra instancia.</p></section>
+        <section class="card"><h2>Qué verificar fuera del portal</h2><ul><li>Estado de los destinos del ALB.</li><li>Actividad y capacidad del Auto Scaling Group.</li><li>Métrica de salud en CloudWatch.</li><li>Registro HTTP y función del portal.</li></ul><a class="plain-link" href="/api/check" id="check-link">Abrir comprobación funcional JSON →</a></section>
+      </aside>
+    </div>
+    <p class="footer">Red Aula U3 · Ejemplo docente. La política de escalamiento por demanda y su ensayo corresponden al trabajo evaluado del caso estudiantil.</p>
+  </main>
+  <script>
+    const el=id=>document.getElementById(id);
+    let current=null;
+    const preview=location.protocol==='file:';
+    function render(s){
+      current=s;
+      el('instance').textContent=s.instance_id;
+      el('zone').textContent=s.availability_zone;
+      el('ip').textContent=s.private_ip;
+      el('build').textContent=s.version+' / '+s.build_ref;
+      el('health-pill').textContent='Salud: '+(s.health==='ok'?'saludable':'falla local');
+      el('health-pill').className='pill '+(s.health==='ok'?'live':'preview');
+      el('details').textContent=JSON.stringify(s,null,2);
+      updateButton();
+    }
+    function updateButton(){
+      const ready=!preview&&current&&current.health==='ok'&&el('confirm-base').checked&&el('confirm-time').checked;
+      el('fault-button').disabled=!ready;
+      el('button-note').textContent=preview?'Vista local: botón desactivado.':ready?'Confirmación de ID requerida al pulsar.':'Complete las verificaciones antes de iniciar.';
+    }
+    el('confirm-base').onchange=updateButton;
+    el('confirm-time').onchange=updateButton;
+    async function refresh(){
+      if(preview){
+        el('mode').textContent='Vista local del HTML';el('mode').className='pill preview';
+        render({project:'Red Aula',phase:'U3',instance_id:'i-ejemplo',availability_zone:'us-east-1a',private_ip:'10.20.10.25',version:'u3-demo',build_ref:'red-aula-u3-001',health:'ok',observed_at_utc:'Vista local, sin conexión AWS'});
+        return;
+      }
+      try{
+        const response=await fetch('/api/status',{cache:'no-store'});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        const data=await response.json();
+        if(!data.instance_id||!data.availability_zone||!data.private_ip)throw new Error('Identidad incompleta');
+        el('mode').textContent='Respuesta real de AWS';el('mode').className='pill live';
+        render(data);
+      }catch(error){
+        current=null;el('mode').textContent='Consulta no disponible';el('mode').className='pill preview';
+        el('details').textContent='No hay confirmación de estado: '+error.message;updateButton();
+      }
+    }
+    el('fault-button').onclick=async()=>{
+      await refresh();if(!current||current.health!=='ok')return;
+      const id=current.instance_id;
+      const answer=prompt('Para iniciar la falla local escribe exactamente: FALLA '+id);
+      if(answer!=='FALLA '+id)return;
+      el('fault-button').disabled=true;
+      try{
+        const response=await fetch('/api/fault',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_instance:id,confirmation:answer})});
+        const result=await response.json();
+        el('details').textContent=JSON.stringify(result,null,2);
+        el('button-note').textContent=response.ok?'Falla solicitada: observe AWS y el registro externo.':'Solicitud rechazada; consulte el resultado.';
+      }catch(error){el('details').textContent='Sin confirmación: '+error.message+'; consulte AWS antes de repetir.';}
+    };
+    refresh();if(!preview)setInterval(refresh,15000);
+  </script>
+</body>
+</html>

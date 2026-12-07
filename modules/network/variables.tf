@@ -34,3 +34,13 @@ variable "availability_zone_b" {
   description = "Zona de disponibilidad de la segunda subred publica."
   type        = string
 }
+
+variable "allowed_http_cidr" {
+  description = "Origen autorizado para el ALB durante la demostracion."
+  type        = string
+}
+
+variable "observer_http_cidr" {
+  description = "IPv4 de CloudShell autorizada para observar el ALB."
+  type        = string
+}

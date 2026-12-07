@@ -1,6 +1,6 @@
 # Prefijo para identificar las instancias y su plantilla.
 variable "name_prefix" {
-  description = "Prefijo de los recursos de computo U2."
+  description = "Prefijo de los recursos de computo U3."
   type        = string
 }
 

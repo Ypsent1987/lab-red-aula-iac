@@ -1,4 +1,4 @@
-# Crea un balanceador publico para el portal Red Aula U2.
+# Crea un balanceador publico para el portal Red Aula U3.
 # Usa dos subredes en zonas distintas y su propio grupo de seguridad.
 resource "aws_lb" "this" {
   name                       = "${var.name_prefix}-alb"

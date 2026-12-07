@@ -1,6 +1,6 @@
 # Permite identificar el grupo al revisar su capacidad y sus reemplazos.
 output "autoscaling_group_name" {
-  description = "Nombre del grupo de instancias Red Aula U2."
+  description = "Nombre del grupo de instancias Red Aula U3."
   value       = aws_autoscaling_group.web.name
 }
 

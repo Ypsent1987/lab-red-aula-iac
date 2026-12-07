@@ -11,7 +11,7 @@ variable "aws_region" {
 variable "name_prefix" {
   description = "Prefijo utilizado para identificar los recursos del laboratorio."
   type        = string
-  default     = "lab-red-aula"
+  default     = "lab-red-aula-u3"
 }
 
 variable "vpc_cidr" {
@@ -40,37 +40,56 @@ variable "availability_zone" {
 variable "instance_type" {
   description = "Tipo de instancia EC2 utilizado por el laboratorio."
   type        = string
-  default     = "t2.micro"
+  default     = "m7i-flex.large"
 }
 
-# Segunda subred publica del laboratorio U2.
+# Segunda subred publica del laboratorio U3.
 # Su bloque debe estar dentro de la VPC y no superponerse con la primera subred.
 variable "public_subnet_b_cidr" {
-  description = "Bloque CIDR de la segunda subred publica del laboratorio U2."
+  description = "Bloque CIDR de la segunda subred publica del laboratorio U3."
   type        = string
   default     = "10.20.20.0/24"
 }
 
 # Segunda zona para distribuir la infraestructura entre dos zonas distintas.
-# CloudShell confirmo que t2.micro se ofrece en us-east-1b;
-# la capacidad efectiva se comprobara al desplegar.
+# CloudShell confirmo que m7i-flex.large se ofrece en ambas zonas.
+# DryRunOperation confirmo autorizacion de una solicitud por zona.
 variable "availability_zone_b" {
-  description = "Segunda zona de disponibilidad utilizada por el laboratorio U2."
+  description = "Segunda zona de disponibilidad utilizada por el laboratorio U3."
   type        = string
   default     = "us-east-1b"
 }
 
-# Versión funcional que mostrará el portal del laboratorio.
-# La recuperación planificada vuelve a v1 mediante reemplazo escalonado.
+# Version funcional que mostrara el portal del laboratorio.
 variable "portal_version" {
-  description = "Versión funcional del portal Red Aula U2."
+  description = "Version funcional del portal Red Aula U3."
   type        = string
-  default     = "v1"
+  default     = "u3-demo"
 }
 
 # Identifica la compilación instalada en cada instancia.
 variable "build_ref" {
   description = "Referencia de la compilación del portal."
   type        = string
-  default     = "red-aula-u2-v1-001"
+  default     = "red-aula-u3-001"
+}
+
+variable "allowed_http_cidr" {
+  description = "IP publica autorizada para abrir el ALB y el boton de falla, en formato /32."
+  type        = string
+
+  validation {
+    condition     = can(regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32$", var.allowed_http_cidr)) && can(cidrnetmask(var.allowed_http_cidr))
+    error_message = "Indique una sola IPv4 publica autorizada en formato /32."
+  }
+}
+
+variable "observer_http_cidr" {
+  description = "IPv4 /32 de salida de CloudShell para verificar y observar el ALB."
+  type        = string
+
+  validation {
+    condition     = can(regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32$", var.observer_http_cidr)) && can(cidrnetmask(var.observer_http_cidr))
+    error_message = "Indique la IPv4 publica de CloudShell en formato /32."
+  }
 }
