@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Red Aula U3 | Salud y recuperación</title>
+  <title>Red Aula U3 | Carga, salud y recuperación</title>
   <style>
     :root{font-family:Segoe UI,Arial,sans-serif;color:#173047;background:#f3f6fa}
     *{box-sizing:border-box}body{margin:0}main{max-width:1180px;margin:auto;padding:28px 24px 52px}
@@ -24,6 +24,7 @@
     .metric .label{font-size:12px;font-weight:800;color:#64768a;text-transform:uppercase;letter-spacing:.07em}
     .metric .value{font-size:18px;font-weight:700;margin-top:11px;overflow-wrap:anywhere}
     .grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
+    .primary-stack{display:grid;gap:18px;align-content:start}
     .callout{background:#fff8ed;border:1px solid #efd09b;border-left:5px solid #dd8b34;border-radius:11px;padding:16px 18px;margin:19px 0}
     .callout strong{display:block;margin-bottom:5px}.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:19px 0}
     .step{background:#edf4fb;border-radius:12px;padding:15px;border:1px solid #cbdceb}
@@ -31,6 +32,7 @@
     .checks{margin:20px 0 10px}.checks label{display:block;margin:12px 0;font-size:14px;line-height:1.45}
     input[type=checkbox]{width:17px;height:17px;vertical-align:middle;margin:0 8px 2px 0;accent-color:#be572f}
     button{border:0;border-radius:9px;padding:12px 19px;font-size:15px;font-weight:800;color:white;background:#b64b2c;cursor:pointer}
+    button.load{background:#1b609f}
     button:disabled{background:#9cabb9;cursor:not-allowed}.button-row{display:flex;align-items:center;gap:13px;flex-wrap:wrap}
     .plain-link{color:#1a609f;font-weight:700;text-decoration:none}.plain-link:hover{text-decoration:underline}
     .value-block{background:#10283b;color:#d7f4e7;border-radius:11px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:105px;font:13px/1.5 Consolas,monospace}
@@ -42,13 +44,13 @@
 <body>
   <header><div class="inner">
     <div class="eyebrow">AWS · Laboratorio Red Aula · Unidad 3</div>
-    <h1>Salud y recuperación del portal</h1>
-    <p>Observe cómo una falla local cambia la salud de un destino y cómo responde la infraestructura.</p>
-    <div class="status-row"><span class="pill" id="mode">Consultando AWS…</span><span class="pill" id="health-pill">Salud: sin datos</span></div>
+    <h1>Carga, salud y recuperación del portal</h1>
+    <p>Observe una carga breve de procesador y, por separado, una falla de salud con recuperación del destino.</p>
+    <div class="status-row"><span class="pill" id="mode">Consultando AWS…</span><span class="pill" id="health-pill">Salud: sin datos</span><span class="pill" id="load-pill">CPU: sin datos</span></div>
   </div></header>
   <main>
     <div class="intro">
-      <section class="card"><h2>¿Qué muestra este ejemplo?</h2><p>Dos instancias atienden el mismo portal detrás de un Application Load Balancer. El botón provoca una falla <strong>solo en la instancia que recibe la solicitud</strong>. El botón no crea, termina ni repara recursos: la recuperación debe observarse en el Target Group y el Auto Scaling Group.</p></section>
+      <section class="card"><h2>¿Qué muestra este ejemplo?</h2><p>Dos instancias atienden el portal detrás de un Application Load Balancer. Un botón genera carga de CPU y otro provoca una falla de salud, <strong>solo en la instancia que recibe la solicitud</strong>. Los botones no crean, terminan ni reparan recursos.</p></section>
       <section class="card"><h2>Antes de probar</h2><p>Confirme dos destinos saludables, capacidad de reemplazo, presupuesto y tiempo de laboratorio. Mantenga abierto un observador HTTP independiente y registre la actividad del grupo.</p></section>
     </div>
     <section class="identity" aria-label="Identidad de la respuesta">
@@ -58,6 +60,16 @@
       <div class="metric"><div class="label">Versión / build</div><div class="value" id="build">Sin datos</div></div>
     </section>
     <div class="grid">
+      <div class="primary-stack">
+      <section class="card">
+        <h2>Carga de procesador</h2>
+        <p class="muted">Un proceso ocupa un vCPU durante un máximo de cinco minutos en la instancia seleccionada. El portal sigue respondiendo. Esta prueba permite observar <code>CPUUtilization</code> de esa EC2 en CloudWatch; aquí no hay una política de escalamiento por CPU.</p>
+        <div class="checks">
+          <label><input id="confirm-load" type="checkbox"> Confirmé la instancia, el tiempo de laboratorio y la observación de CPU.</label>
+        </div>
+        <div class="button-row"><button class="load" id="load-button" disabled>Generar carga CPU · 5 min</button><span class="small muted" id="load-note">Esperando identidad y confirmación.</span></div>
+        <p class="small muted">La métrica de CloudWatch puede tardar en aparecer. Registre el ID, la hora UTC y el valor observado. Termine este ensayo antes de iniciar la falla.</p>
+      </section>
       <section class="card">
         <h2>Falla controlada</h2>
         <p class="muted">La instancia receptora devolverá HTTP 503 en <code>/health</code> y <code>/api/check</code>. El proceso continuará activo para que el balanceador detecte la condición.</p>
@@ -73,12 +85,13 @@
         </div>
         <div class="button-row"><button id="fault-button" disabled>Iniciar falla en esta instancia</button><span class="small muted" id="button-note">Esperando identidad y confirmaciones.</span></div>
       </section>
+      </div>
       <aside>
         <section class="card"><h2>Estado observado</h2><div class="value-block" id="details">Esperando respuesta del portal…</div><p class="small muted">Esta vista identifica la respuesta actual. El ALB puede dirigir la siguiente solicitud a otra instancia.</p></section>
-        <section class="card"><h2>Qué verificar fuera del portal</h2><ul><li>Estado de los destinos del ALB.</li><li>Actividad y capacidad del Auto Scaling Group.</li><li>Métrica de salud en CloudWatch.</li><li>Registro HTTP y función del portal.</li></ul><a class="plain-link" href="/api/check" id="check-link">Abrir comprobación funcional JSON →</a></section>
+        <section class="card"><h2>Qué verificar fuera del portal</h2><ul><li><code>CPUUtilization</code> de la instancia cargada.</li><li>Estado de los destinos del ALB.</li><li>Actividad y capacidad del Auto Scaling Group.</li><li>Registro HTTP y función del portal.</li></ul><a class="plain-link" href="/api/check" id="check-link">Abrir comprobación funcional JSON →</a></section>
       </aside>
     </div>
-    <p class="footer">Red Aula U3 · Ejemplo docente. La política de escalamiento por demanda y su ensayo corresponden al trabajo evaluado del caso estudiantil.</p>
+    <p class="footer">Red Aula U3 · Ejemplo docente. La política de escalamiento por demanda, sus umbrales y la evidencia del caso estudiantil deben construirse por separado.</p>
   </main>
   <script>
     const el=id=>document.getElementById(id);
@@ -92,20 +105,28 @@
       el('build').textContent=s.version+' / '+s.build_ref;
       el('health-pill').textContent='Salud: '+(s.health==='ok'?'saludable':'falla local');
       el('health-pill').className='pill '+(s.health==='ok'?'live':'preview');
+      el('load-pill').textContent='CPU: '+(s.cpu_load_active?'carga activa':'sin carga');
+      el('load-pill').className='pill '+(s.cpu_load_active?'preview':'live');
       el('details').textContent=JSON.stringify(s,null,2);
       updateButton();
     }
     function updateButton(){
-      const ready=!preview&&current&&current.health==='ok'&&el('confirm-base').checked&&el('confirm-time').checked;
-      el('fault-button').disabled=!ready;
-      el('button-note').textContent=preview?'Vista local: botón desactivado.':ready?'Confirmación de ID requerida al pulsar.':'Complete las verificaciones antes de iniciar.';
+      const healthy=!preview&&current&&current.health==='ok';
+      const idle=healthy&&!current.cpu_load_active;
+      const faultReady=idle&&el('confirm-base').checked&&el('confirm-time').checked;
+      const loadReady=idle&&el('confirm-load').checked;
+      el('fault-button').disabled=!faultReady;
+      el('load-button').disabled=!loadReady;
+      el('button-note').textContent=preview?'Vista local: botón desactivado.':current&&current.cpu_load_active?'Espere el fin de la carga CPU.':faultReady?'Confirmación de ID requerida al pulsar.':'Complete las verificaciones antes de iniciar.';
+      el('load-note').textContent=preview?'Vista local: botón desactivado.':current&&current.cpu_load_active?'Carga activa en la instancia que responde.':loadReady?'Confirmación de ID requerida al pulsar.':'Confirme la observación antes de iniciar.';
     }
     el('confirm-base').onchange=updateButton;
     el('confirm-time').onchange=updateButton;
+    el('confirm-load').onchange=updateButton;
     async function refresh(){
       if(preview){
         el('mode').textContent='Vista local del HTML';el('mode').className='pill preview';
-        render({project:'Red Aula',phase:'U3',instance_id:'i-ejemplo',availability_zone:'us-east-1a',private_ip:'10.20.10.25',version:'u3-demo',build_ref:'red-aula-u3-001',health:'ok',observed_at_utc:'Vista local, sin conexión AWS'});
+        render({project:'Red Aula',phase:'U3',instance_id:'i-ejemplo',availability_zone:'us-east-1a',private_ip:'10.20.10.25',version:'u3-demo',build_ref:'red-aula-u3-001',health:'ok',cpu_load_active:false,observed_at_utc:'Vista local, sin conexión AWS'});
         return;
       }
       try{
@@ -121,17 +142,30 @@
       }
     }
     el('fault-button').onclick=async()=>{
-      await refresh();if(!current||current.health!=='ok')return;
+      await refresh();if(!current||current.health!=='ok'||current.cpu_load_active)return;
       const id=current.instance_id;
       const answer=prompt('Para iniciar la falla local escribe exactamente: FALLA '+id);
       if(answer!=='FALLA '+id)return;
       el('fault-button').disabled=true;
       try{
-        const response=await fetch('/api/fault',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_instance:id,confirmation:answer})});
+        const response=await fetch('/api/fault',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_instance:id,confirmation:answer,confirmed:el('confirm-base').checked&&el('confirm-time').checked})});
         const result=await response.json();
         el('details').textContent=JSON.stringify(result,null,2);
         el('button-note').textContent=response.ok?'Falla solicitada: observe AWS y el registro externo.':'Solicitud rechazada; consulte el resultado.';
       }catch(error){el('details').textContent='Sin confirmación: '+error.message+'; consulte AWS antes de repetir.';}
+    };
+    el('load-button').onclick=async()=>{
+      await refresh();if(!current||current.health!=='ok'||current.cpu_load_active)return;
+      const id=current.instance_id;
+      const answer=prompt('Para iniciar cinco minutos de carga CPU escribe exactamente: CARGA '+id);
+      if(answer!=='CARGA '+id)return;
+      el('load-button').disabled=true;
+      try{
+        const response=await fetch('/api/load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_instance:id,confirmation:answer,confirmed:el('confirm-load').checked})});
+        const result=await response.json();
+        el('details').textContent=JSON.stringify(result,null,2);
+        el('load-note').textContent=response.ok?'Carga iniciada en '+id+'; observe CloudWatch.':'Solicitud rechazada; consulte el resultado.';
+      }catch(error){el('details').textContent='Sin confirmación: '+error.message+'; consulte el estado antes de repetir.';}
     };
     refresh();if(!preview)setInterval(refresh,15000);
   </script>

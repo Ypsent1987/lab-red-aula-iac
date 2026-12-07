@@ -29,13 +29,15 @@ def http_sample(url):
         code = error.code
         body = error.read(8192)
     except Exception as error:
-        return [utc(), '', '', '', '', type(error).__name__ + ': ' + str(error)[:180]]
+        return [utc(), '', '', '', '', '', type(error).__name__ + ': ' + str(error)[:180]]
     try:
         value = json.loads(body)
     except (ValueError, UnicodeDecodeError):
         value = {}
+    if not isinstance(value, dict):
+        value = {}
     return [utc(), code, value.get('instance_id', ''), value.get('availability_zone', ''),
-            value.get('functional_check', ''), '']
+            value.get('functional_check', ''), value.get('cpu_load_active', ''), '']
 
 def capacity_sample(asg_name, target_group_arn):
     stamp = utc()
@@ -83,7 +85,7 @@ def main():
          capacity_path.open('w', newline='', encoding='utf-8') as cf:
         portal = csv.writer(pf)
         capacity = csv.writer(cf)
-        portal.writerow(['utc', 'http_code', 'instance_id', 'availability_zone', 'functional_check', 'error'])
+        portal.writerow(['utc', 'http_code', 'instance_id', 'availability_zone', 'functional_check', 'cpu_load_active', 'error'])
         capacity.writerow(['utc', 'desired', 'members', 'asg_healthy', 'targets_healthy', 'instance_ids', 'healthy_target_ids', 'error'])
         try:
             while time.monotonic() < deadline:

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Red Aula U3: portal docente de salud y falla local para Amazon Linux 2023.
+# Red Aula U3: portal docente de carga CPU y falla local para Amazon Linux 2023.
 # Terraform incorpora el HTML editable desde portal/index.html.
 set -euo pipefail
 umask 022
@@ -15,8 +15,11 @@ cat > /opt/red-aula/app.py <<'PYAPP'
 import json
 import logging
 import socket
+import subprocess
+import sys
+import threading
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -27,6 +30,16 @@ FAULT = Path('/var/lib/red-aula/fault.json')
 IMDS = 'http://169.254.169.254/latest'
 LOG = logging.getLogger('red-aula-u3')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+LOAD_LOCK = threading.Lock()
+LOAD_PROCESS = None
+LOAD_UNTIL = None
+LOAD_SECONDS = 300
+CPU_WORKER = '''import hashlib, sys, time
+end = time.monotonic() + int(sys.argv[1])
+value = b'Red Aula U3'
+while time.monotonic() < end:
+    value = hashlib.sha256(value).digest()
+'''
 
 if not isinstance(CONFIG.get('portal_version'), str) or not CONFIG['portal_version']:
     raise ValueError('portal_version faltante')
@@ -57,11 +70,18 @@ def identity():
 
 IDENTITY = identity()
 
+def load_status():
+    with LOAD_LOCK:
+        active = LOAD_PROCESS is not None and LOAD_PROCESS.poll() is None
+        return active, LOAD_UNTIL if active else None
+
 def status():
+    load_active, load_until = load_status()
     return {
         'project': 'Red Aula', 'phase': 'U3', 'provider': 'AWS',
         'version': CONFIG['portal_version'], 'build_ref': CONFIG['build_ref'],
         'health': 'failed' if FAULT.exists() else 'ok',
+        'cpu_load_active': load_active, 'cpu_load_until_utc': load_until,
         'hostname': socket.gethostname(), 'observed_at_utc': utc_now(),
         **IDENTITY,
     }
@@ -98,7 +118,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {'error': 'Ruta no encontrada'})
 
     def do_POST(self):
-        if urlsplit(self.path).path != '/api/fault':
+        route = urlsplit(self.path).path
+        if route not in ('/api/fault', '/api/load'):
             self.reply(404, {'error': 'Ruta no encontrada'})
             return
         try:
@@ -114,13 +135,39 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {'error': 'Se esperaba un objeto JSON'})
             return
         instance_id = IDENTITY['instance_id']
+        action = 'CARGA ' if route == '/api/load' else 'FALLA '
         if (body.get('expected_instance') != instance_id or
-                body.get('confirmation') != 'FALLA ' + instance_id):
+                body.get('confirmation') != action + instance_id):
             self.reply(409, {'error': 'La solicitud llego a otra instancia o falta confirmacion',
                              'actual_instance': instance_id})
             return
+        if body.get('confirmed') is not True:
+            self.reply(400, {'error': 'Falta confirmacion de las comprobaciones previas'})
+            return
         if FAULT.exists():
             self.reply(409, {'error': 'Falla ya activa', 'instance_id': instance_id})
+            return
+        if route == '/api/load':
+            global LOAD_PROCESS, LOAD_UNTIL
+            with LOAD_LOCK:
+                if LOAD_PROCESS is not None and LOAD_PROCESS.poll() is None:
+                    self.reply(409, {'error': 'Carga ya activa en esta instancia',
+                                     'instance_id': instance_id})
+                    return
+                LOAD_PROCESS = subprocess.Popen(
+                    [sys.executable, '-B', '-c', CPU_WORKER, str(LOAD_SECONDS)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL)
+                LOAD_UNTIL = (datetime.now(timezone.utc) +
+                              timedelta(seconds=LOAD_SECONDS)).isoformat(timespec='seconds').replace('+00:00', 'Z')
+            LOG.info('Carga CPU iniciada instance=%s seconds=%s pid=%s',
+                     instance_id, LOAD_SECONDS, LOAD_PROCESS.pid)
+            self.reply(202, {'event': 'local_cpu_load', 'instance_id': instance_id,
+                             'duration_seconds': LOAD_SECONDS, 'cpu_workers': 1,
+                             'until_utc': LOAD_UNTIL})
+            return
+        if load_status()[0]:
+            self.reply(409, {'error': 'Espere a que termine la carga CPU antes de iniciar la falla'})
             return
         event = {'event': 'local_health_failure', 'instance_id': instance_id,
                  'started_at_utc': utc_now()}
