@@ -50,6 +50,10 @@ module "compute_group" {
       portal_version       = var.portal_version
       build_ref            = var.build_ref
       portal_html_gzip_b64 = base64gzip(file("${path.module}/portal/index.html"))
+      portal_app_gzip_b64  = base64gzip(file("${path.module}/user_data/app.py"))
+      aws_region           = var.aws_region
+      asg_name             = "${var.name_prefix}-asg"
+      target_group_arn     = module.load_balancer.target_group_arn
     }
   )
 }

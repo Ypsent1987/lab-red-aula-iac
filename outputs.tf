@@ -32,8 +32,3 @@ output "target_group_arn" {
   description = "ARN del Target Group para comprobar salud de destinos."
   value       = module.load_balancer.target_group_arn
 }
-
-output "evidence_bucket" {
-  description = "Bucket privado para CSV del ejemplo docente."
-  value       = aws_s3_bucket.evidence.id
-}

@@ -22,6 +22,12 @@ resource "aws_lb_target_group" "web" {
   target_type = "instance"
   vpc_id      = var.vpc_id
 
+  stickiness {
+    type            = "lb_cookie"
+    cookie_duration = 60
+    enabled         = true
+  }
+
   health_check {
     path    = "/health"
     matcher = "200"

@@ -71,7 +71,7 @@ variable "portal_version" {
 variable "build_ref" {
   description = "Referencia de la compilación del portal."
   type        = string
-  default     = "red-aula-u3-001"
+  default     = "red-aula-u3-002"
 }
 
 variable "allowed_http_cidr" {

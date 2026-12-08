@@ -84,10 +84,12 @@
           <label><input id="confirm-time" type="checkbox"> Tengo tiempo suficiente para observar la recuperación y destruir los recursos.</label>
         </div>
         <div class="button-row"><button id="fault-button" disabled>Iniciar falla en esta instancia</button><span class="small muted" id="button-note">Esperando identidad y confirmaciones.</span></div>
+        <h3 style="margin-top:20px">Resultado de este ensayo</h3><div class="value-block" id="fault-result" aria-live="polite">Sin falla solicitada desde esta pestaña.</div>
       </section>
       </div>
       <aside>
-        <section class="card"><h2>Estado observado</h2><div class="value-block" id="details">Esperando respuesta del portal…</div><p class="small muted">Esta vista identifica la respuesta actual. El ALB puede dirigir la siguiente solicitud a otra instancia.</p></section>
+        <section class="card"><h2>Estado del grupo en AWS</h2><div class="value-block" id="group-details" aria-live="polite">Consultando ambos destinos…</div><p class="small muted">Muestra los destinos del Target Group y los miembros del ASG. La instancia que responde aparece arriba.</p></section>
+        <section class="card"><h2>Estado observado</h2><div class="value-block" id="details">Esperando respuesta del portal…</div><p class="small muted">Esta vista identifica la respuesta actual. La afinidad del ALB puede mantener esta pestaña en una misma instancia.</p></section>
         <section class="card"><h2>Qué verificar fuera del portal</h2><ul><li><code>CPUUtilization</code> de la instancia cargada.</li><li>Estado de los destinos del ALB.</li><li>Actividad y capacidad del Auto Scaling Group.</li><li>Registro HTTP y función del portal.</li></ul><a class="plain-link" href="/api/check" id="check-link">Abrir comprobación funcional JSON →</a></section>
       </aside>
     </div>
@@ -96,7 +98,26 @@
   <script>
     const el=id=>document.getElementById(id);
     let current=null;
+    let group=null;
+    let faultEvent=null;
     const preview=location.protocol==='file:';
+    try{faultEvent=JSON.parse(sessionStorage.getItem('red-aula-u3-fault-event')||'null')}catch(_){faultEvent=null}
+    function saveFaultEvent(value){faultEvent=value;try{sessionStorage.setItem('red-aula-u3-fault-event',JSON.stringify(value))}catch(_){}renderFaultEvent()}
+    function renderFaultEvent(){el('fault-result').textContent=faultEvent?JSON.stringify(faultEvent,null,2):'Sin falla solicitada desde esta pestaña.'}
+    function renderGroup(data){
+      group=data;
+      if(!data.available){el('group-details').textContent='Consulta AWS no disponible. No se habilita la falla. '+(data.error||'');updateButton();return}
+      const members=new Map(data.members.map(m=>[m.instance_id,m]));
+      const rows=data.targets.map(t=>{const m=members.get(t.instance_id);return t.instance_id+' · ALB: '+t.state+(t.reason?' ('+t.reason+')':'')+' · ASG: '+(m?m.lifecycle+' / '+m.health:'fuera del grupo')});
+      for(const m of data.members){if(!data.targets.some(t=>t.instance_id===m.instance_id))rows.push(m.instance_id+' · ALB: sin registro · ASG: '+m.lifecycle+' / '+m.health)}
+      el('group-details').textContent='Capacidad deseada: '+data.desired_capacity+' · Destinos y miembros saludables: '+data.healthy_count+'\n'+rows.join('\n')+'\nObservado: '+data.observed_at_utc;
+      if(faultEvent&&faultEvent.accepted&&!faultEvent.recovered&&data.ready_for_fault&&
+         !data.members.some(m=>m.instance_id===faultEvent.instance_id)&&
+         !data.targets.some(t=>t.instance_id===faultEvent.instance_id)){
+        saveFaultEvent({...faultEvent,recovered:true,recovered_at_utc:data.observed_at_utc});
+      }
+      updateButton();
+    }
     function render(s){
       current=s;
       el('instance').textContent=s.instance_id;
@@ -113,11 +134,11 @@
     function updateButton(){
       const healthy=!preview&&current&&current.health==='ok';
       const idle=healthy&&!current.cpu_load_active;
-      const faultReady=idle&&el('confirm-base').checked&&el('confirm-time').checked;
+      const faultReady=idle&&group&&group.ready_for_fault&&!(faultEvent&&faultEvent.accepted&&!faultEvent.recovered)&&el('confirm-base').checked&&el('confirm-time').checked;
       const loadReady=idle&&el('confirm-load').checked;
       el('fault-button').disabled=!faultReady;
       el('load-button').disabled=!loadReady;
-      el('button-note').textContent=preview?'Vista local: botón desactivado.':current&&current.cpu_load_active?'Espere el fin de la carga CPU.':faultReady?'Confirmación de ID requerida al pulsar.':'Complete las verificaciones antes de iniciar.';
+      el('button-note').textContent=preview?'Vista local: botón desactivado.':faultEvent&&faultEvent.accepted&&!faultEvent.recovered?'Falla solicitada; espere el reemplazo y dos destinos saludables.':!group||!group.ready_for_fault?'Espere dos miembros y destinos saludables confirmados por AWS.':current&&current.cpu_load_active?'Espere el fin de la carga CPU.':faultReady?'Confirmación de ID requerida al pulsar.':'Complete las verificaciones antes de iniciar.';
       el('load-note').textContent=preview?'Vista local: botón desactivado.':current&&current.cpu_load_active?'Carga activa en la instancia que responde.':loadReady?'Confirmación de ID requerida al pulsar.':'Confirme la observación antes de iniciar.';
     }
     el('confirm-base').onchange=updateButton;
@@ -140,9 +161,14 @@
         current=null;el('mode').textContent='Consulta no disponible';el('mode').className='pill preview';
         el('details').textContent='No hay confirmación de estado: '+error.message;updateButton();
       }
+      try{
+        const response=await fetch('/api/group',{cache:'no-store'});
+        const data=await response.json();
+        renderGroup(response.ok?data:{available:false,error:data.error||'HTTP '+response.status});
+      }catch(error){renderGroup({available:false,error:error.message})}
     }
     el('fault-button').onclick=async()=>{
-      await refresh();if(!current||current.health!=='ok'||current.cpu_load_active)return;
+      await refresh();if(!current||current.health!=='ok'||current.cpu_load_active||!group||!group.ready_for_fault||faultEvent&&faultEvent.accepted&&!faultEvent.recovered)return;
       const id=current.instance_id;
       const answer=prompt('Para iniciar la falla local escribe exactamente: FALLA '+id);
       if(answer!=='FALLA '+id)return;
@@ -150,9 +176,10 @@
       try{
         const response=await fetch('/api/fault',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_instance:id,confirmation:answer,confirmed:el('confirm-base').checked&&el('confirm-time').checked})});
         const result=await response.json();
-        el('details').textContent=JSON.stringify(result,null,2);
+        saveFaultEvent({accepted:response.ok,instance_id:id,result,requested_at_utc:new Date().toISOString()});
         el('button-note').textContent=response.ok?'Falla solicitada: observe AWS y el registro externo.':'Solicitud rechazada; consulte el resultado.';
-      }catch(error){el('details').textContent='Sin confirmación: '+error.message+'; consulte AWS antes de repetir.';}
+      }catch(error){saveFaultEvent({accepted:false,instance_id:id,error:error.message,requested_at_utc:new Date().toISOString()})}
+      updateButton();
     };
     el('load-button').onclick=async()=>{
       await refresh();if(!current||current.health!=='ok'||current.cpu_load_active)return;
@@ -167,7 +194,7 @@
         el('load-note').textContent=response.ok?'Carga iniciada en '+id+'; observe CloudWatch.':'Solicitud rechazada; consulte el resultado.';
       }catch(error){el('details').textContent='Sin confirmación: '+error.message+'; consulte el estado antes de repetir.';}
     };
-    refresh();if(!preview)setInterval(refresh,15000);
+    renderFaultEvent();refresh();if(!preview)setInterval(refresh,15000);
   </script>
 </body>
 </html>
