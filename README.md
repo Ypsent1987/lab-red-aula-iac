@@ -19,19 +19,18 @@ El [LLD en formato SVG](docs/red-aula-u3-lld.svg) describe el diseño del ejempl
 - **Iniciar falla en esta instancia** afecta solo a la instancia que recibe la solicitud. Esta responde HTTP 503 en `/health` y `/api/check`, mientras el proceso web continúa activo. El ALB debe marcar ese destino no saludable y el ASG con salud `ELB` debe reemplazarlo. El botón por sí solo no demuestra el reemplazo.
 - CloudWatch permite observar las métricas nativas de EC2, ALB y ASG. Los CSV de evidencia se guardan localmente; el portal no depende de S3.
 
-## Crear la carpeta y editar en Visual Studio Code
+## Clonar la rama U3 y abrirla en Visual Studio Code
 
 En la terminal PowerShell de VS Code:
 
 ```powershell
 New-Item -ItemType Directory -Force C:\IaC
-git clone --branch feature/u2-aws --single-branch https://github.com/Ypsent1987/lab-red-aula-iac.git C:\IaC\lab-red-aula-iac-u3
+git clone --branch feature/u3-red-aula --single-branch https://github.com/Ypsent1987/lab-red-aula-iac.git C:\IaC\lab-red-aula-iac-u3
 Set-Location C:\IaC\lab-red-aula-iac-u3
-git switch -c feature/u3-red-aula
 code .
 ```
 
-Estos comandos describen el punto de partida de la grabación. Los archivos U3 se editaron en VS Code y se publicaron en la rama `feature/u3-red-aula`. Los commits del código no acreditan por sí solos que AWS haya desplegado los recursos o que las pruebas hayan funcionado.
+La grabación comenzó desde `feature/u2-aws` y después creó `feature/u3-red-aula`; los comandos anteriores obtienen directamente la U3 ya publicada. Esta rama se mantiene separada de `main`, que conserva la U2. Los commits del código no acreditan por sí solos que AWS haya desplegado los recursos o que las pruebas hayan funcionado.
 
 El HTML puede abrirse directamente en un navegador para revisar el diseño. Esa vista es una **previsualización local**, no una prueba del despliegue AWS.
 
@@ -65,7 +64,7 @@ Revise el plan, el presupuesto y el tiempo restante del Learner Lab. `plan` guar
 
 `apply` vuelve a mostrar el plan y exige escribir `APLICAR`. `verify` comprueba la salud actual: dos miembros sanos del ASG, dos destinos sanos del ALB, HTTP 200 en `/api/check`, respuesta lista de `/api/group` consultada desde EC2 y un plan sin cambios. Para acreditar la recuperación de una falla, use además `-FailedInstanceId` con el ID que aceptó el botón; así `verify` espera a que ese ID ya no figure como miembro ni destino saludable. Si AWS deniega una operación o falta capacidad, conserve el error real y detenga esa etapa.
 
-La compilación de esta versión es `red-aula-u3-003`. Compruébela en el portal después del despliegue. Los permisos de `LabRole` para las consultas AWS se simularon como permitidos; `/api/group` y los registros de la EC2 permiten comprobar su funcionamiento real. El detalle se documenta en el informe de permisos del laboratorio. Al iniciar desde cero, las dos EC2 reciben la nueva versión. Si el ASG ya existe, actualizar la Launch Template no cambia las EC2 en ejecución; deben reemplazarse por separado antes de acreditar la versión nueva.
+La compilación de esta versión es `red-aula-u3-003`. Compruébela en el portal después del despliegue. Los permisos de `LabRole` para las consultas AWS se simularon como permitidos; `/api/group` y los registros de la EC2 permiten comprobar su funcionamiento real. Al iniciar desde cero, las dos EC2 reciben la nueva versión. Si el ASG ya existe, actualizar la Launch Template no cambia las EC2 en ejecución; deben reemplazarse por separado antes de acreditar la versión nueva.
 
 En este Learner Lab se observó que una política de la organización permite crear un bucket S3, pero deniega `s3:GetBucketObjectLockConfiguration`. El proveedor Terraform necesita esa lectura para administrar `aws_s3_bucket`. Por eso este **ejemplo docente no crea un bucket S3 con Terraform**. Esto no significa que todas las operaciones de S3 estén bloqueadas ni elimina los requisitos del caso evaluado de los estudiantes.
 
@@ -94,7 +93,7 @@ Con dos destinos saludables y el observador activo, confirme la casilla y pulse 
 
 Registre el ID que aceptó la carga y la hora UTC. Solo se carga un vCPU de esa instancia, durante un máximo de cinco minutos. Espere a que termine antes del ensayo de falla.
 
-Consulte `CPUUtilization` de esa EC2 en CloudWatch y conserve lecturas anteriores y posteriores con horas UTC. El monitoreo básico puede mostrar los datos con retraso. [AWS explica la granularidad básica y detallada](https://docs.aws.amazon.com/autoscaling/ec2/userguide/enable-as-instance-metrics.html). **Que el ASG permanezca en 2 es esperado:** este ejemplo no define escalamiento por CPU.
+Consulte `CPUUtilization` de esa EC2 en CloudWatch y conserve lecturas anteriores y posteriores con horas UTC. El monitoreo básico puede mostrar los datos con retraso. [AWS explica la granularidad del monitoreo básico y detallado de EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/manage-detailed-monitoring.html). **Que el ASG permanezca en 2 es esperado:** este ejemplo no define escalamiento por CPU.
 
 ### Falla controlada
 
@@ -138,7 +137,7 @@ Seleccione solo código y documentación que correspondan. La rama U3 ya fue pub
 
 ## CloudShell como alternativa
 
-`scripts/pipeline-u3.sh` ofrece las mismas etapas para Bash en CloudShell. Necesita Terraform instalado allí y credenciales válidas. CloudShell no evita las restricciones IAM ni las políticas de la organización. El recorrido de esta grabación se realiza desde VS Code con `pipeline-u3.ps1`.
+`scripts/pipeline-u3.sh` ofrece las etapas `check`, `plan`, `apply`, `verify` y `destroy` para Bash en CloudShell. Su etapa `verify` comprueba salud, HTTP 200 y un plan sin cambios, pero no acepta `-FailedInstanceId` ni verifica que el ID anterior haya sido reemplazado. Para acreditar esa recuperación use `pipeline-u3.ps1` desde PowerShell. CloudShell necesita Terraform instalado y credenciales válidas; no evita las restricciones IAM ni las políticas de la organización. El recorrido de esta grabación se realiza desde VS Code con `pipeline-u3.ps1`.
 
 ## Límites del ejemplo
 
