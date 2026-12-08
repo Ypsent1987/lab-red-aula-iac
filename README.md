@@ -47,16 +47,7 @@ aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output table
 
 No guarde las credenciales en Git. Si abre otra terminal o vence la sesión del laboratorio, vuelva a cargar credenciales temporales.
 
-Obtenga la IPv4 pública de salida. Si el navegador y el observador local usan esa misma salida, ambos valores `/32` pueden coincidir:
-
-```powershell
-$publicIp = (Invoke-RestMethod 'https://checkip.amazonaws.com').Trim()
-$env:TF_VAR_allowed_http_cidr = "$publicIp/32"
-$env:TF_VAR_observer_http_cidr = "$publicIp/32"
-Write-Host "Acceso limitado a $publicIp/32"
-```
-
-Compruebe que el navegador realmente utiliza esa IP pública. Si cambia, actualice las variables y genere un plan nuevo antes de aplicar.
+El pipeline obtiene automáticamente la IPv4 pública de esta terminal para limitar el acceso HTTP al ALB. No hace falta escribirla para el despliegue habitual desde VS Code. Si el observador usa otra salida, por ejemplo CloudShell, defina `TF_VAR_observer_http_cidr` con esa IPv4 `/32` antes de `plan`. Si la IP de acceso cambia, genere un plan nuevo. Esta regla de entrada al ALB es independiente de `/api/group`: la consulta del ASG y los destinos la realiza la EC2 con `LabInstanceProfile`.
 
 El recorrido principal utiliza el pipeline PowerShell:
 

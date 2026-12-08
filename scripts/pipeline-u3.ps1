@@ -39,6 +39,32 @@ function Count-Ids([string]$Text) {
     return @($Text -split '\s+' | Where-Object { $_ }).Count
 }
 
+function Ensure-HttpCidrs {
+    if (-not $env:TF_VAR_allowed_http_cidr) {
+        try {
+            $publicIp = (Invoke-RestMethod -Uri 'https://checkip.amazonaws.com' -TimeoutSec 10).Trim()
+        }
+        catch {
+            throw 'No se pudo obtener la IPv4 publica de esta terminal para el acceso HTTP al ALB.'
+        }
+        $address = $null
+        if ($publicIp -notmatch '^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$' -or
+            -not [System.Net.IPAddress]::TryParse($publicIp, [ref]$address) -or
+            $address.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
+            throw "La respuesta de checkip.amazonaws.com no es una IPv4: $publicIp"
+        }
+        $env:TF_VAR_allowed_http_cidr = "$publicIp/32"
+    }
+    if (-not $env:TF_VAR_observer_http_cidr) {
+        $env:TF_VAR_observer_http_cidr = $env:TF_VAR_allowed_http_cidr
+    }
+    if ($env:TF_VAR_allowed_http_cidr -eq '0.0.0.0/0' -or
+        $env:TF_VAR_observer_http_cidr -eq '0.0.0.0/0') {
+        throw 'No se permite abrir el portal a todo Internet.'
+    }
+    Write-Host "Acceso HTTP al ALB: $env:TF_VAR_allowed_http_cidr; observador: $env:TF_VAR_observer_http_cidr"
+}
+
 function Preflight {
     Require-Command 'aws'
     Require-Command 'terraform'
@@ -50,15 +76,7 @@ function Preflight {
     )
     Write-Host "Cuenta AWS: $account"
 
-    if (-not $env:TF_VAR_allowed_http_cidr) {
-        throw 'Defina TF_VAR_allowed_http_cidr con la IP publica de su navegador /32.'
-    }
-    if ($env:TF_VAR_allowed_http_cidr -eq '0.0.0.0/0') {
-        throw 'No se permite abrir el portal a todo Internet.'
-    }
-    if (-not $env:TF_VAR_observer_http_cidr) {
-        throw 'Defina TF_VAR_observer_http_cidr con la IP publica del observador /32.'
-    }
+    Ensure-HttpCidrs
 
     foreach ($az in @('us-east-1a', 'us-east-1b')) {
         $offered = Aws-Text @(
@@ -255,6 +273,7 @@ function Destroy-Lab {
         throw 'Destruccion cancelada.'
     }
 
+    Ensure-HttpCidrs
     terraform destroy -input=false -auto-approve
     Assert-Exit 'terraform destroy'
 
