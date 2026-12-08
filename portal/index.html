@@ -89,7 +89,7 @@
       </div>
       <aside>
         <section class="card"><h2>Estado del grupo en AWS</h2><div class="value-block" id="group-details" aria-live="polite">Consultando ambos destinos…</div><p class="small muted">Muestra los destinos del Target Group y los miembros del ASG. La instancia que responde aparece arriba.</p></section>
-        <section class="card"><h2>Estado observado</h2><div class="value-block" id="details">Esperando respuesta del portal…</div><p class="small muted">Esta vista identifica la respuesta actual. La afinidad del ALB puede mantener esta pestaña en una misma instancia.</p></section>
+        <section class="card"><h2>Estado observado</h2><div class="value-block" id="details">Esperando respuesta del portal…</div><p class="small muted">Cada consulta identifica la EC2 que respondió. El ALB puede elegir la misma instancia varias veces; al confirmar una acción se mantiene temporalmente su destino.</p></section>
         <section class="card"><h2>Qué verificar fuera del portal</h2><ul><li><code>CPUUtilization</code> de la instancia cargada.</li><li>Estado de los destinos del ALB.</li><li>Actividad y capacidad del Auto Scaling Group.</li><li>Registro HTTP y función del portal.</li></ul><a class="plain-link" href="/api/check" id="check-link">Abrir comprobación funcional JSON →</a></section>
       </aside>
     </div>
@@ -100,6 +100,8 @@
     let current=null;
     let group=null;
     let faultEvent=null;
+    let loadEvent=null;
+    let actionPending=false;
     const preview=location.protocol==='file:';
     try{faultEvent=JSON.parse(sessionStorage.getItem('red-aula-u3-fault-event')||'null')}catch(_){faultEvent=null}
     function saveFaultEvent(value){faultEvent=value;try{sessionStorage.setItem('red-aula-u3-fault-event',JSON.stringify(value))}catch(_){}renderFaultEvent()}
@@ -134,65 +136,89 @@
     function updateButton(){
       const healthy=!preview&&current&&current.health==='ok';
       const idle=healthy&&!current.cpu_load_active;
-      const faultReady=idle&&group&&group.ready_for_fault&&!(faultEvent&&faultEvent.accepted&&!faultEvent.recovered)&&el('confirm-base').checked&&el('confirm-time').checked;
-      const loadReady=idle&&el('confirm-load').checked;
+      const faultReady=idle&&!actionPending&&group&&group.ready_for_fault&&!(faultEvent&&faultEvent.accepted&&!faultEvent.recovered)&&el('confirm-base').checked&&el('confirm-time').checked;
+      const loadReady=idle&&!actionPending&&el('confirm-load').checked;
       el('fault-button').disabled=!faultReady;
       el('load-button').disabled=!loadReady;
       el('button-note').textContent=preview?'Vista local: botón desactivado.':faultEvent&&faultEvent.accepted&&!faultEvent.recovered?'Falla solicitada; espere el reemplazo y dos destinos saludables.':!group||!group.ready_for_fault?'Espere dos miembros y destinos saludables confirmados por AWS.':current&&current.cpu_load_active?'Espere el fin de la carga CPU.':faultReady?'Confirmación de ID requerida al pulsar.':'Complete las verificaciones antes de iniciar.';
-      el('load-note').textContent=preview?'Vista local: botón desactivado.':current&&current.cpu_load_active?'Carga activa en la instancia que responde.':loadReady?'Confirmación de ID requerida al pulsar.':'Confirme la observación antes de iniciar.';
+      if(loadEvent&&Date.now()>=Date.parse(loadEvent.until_utc))loadEvent=null;
+      el('load-note').textContent=preview?'Vista local: botón desactivado.':loadEvent?'Carga iniciada en '+loadEvent.instance_id+'; observe CloudWatch.':current&&current.cpu_load_active?'Carga activa en la instancia que responde.':loadReady?'Confirmación de ID requerida al pulsar.':'Confirme la observación antes de iniciar.';
     }
     el('confirm-base').onchange=updateButton;
     el('confirm-time').onchange=updateButton;
     el('confirm-load').onchange=updateButton;
     async function refresh(){
+      if(actionPending)return;
       if(preview){
         el('mode').textContent='Vista local del HTML';el('mode').className='pill preview';
-        render({project:'Red Aula',phase:'U3',instance_id:'i-ejemplo',availability_zone:'us-east-1a',private_ip:'10.20.10.25',version:'u3-demo',build_ref:'red-aula-u3-001',health:'ok',cpu_load_active:false,observed_at_utc:'Vista local, sin conexión AWS'});
+        render({project:'Red Aula',phase:'U3',instance_id:'i-ejemplo',availability_zone:'us-east-1a',private_ip:'10.20.10.25',version:'u3-demo',build_ref:'red-aula-u3-003',health:'ok',cpu_load_active:false,observed_at_utc:'Vista local, sin conexión AWS'});
         return;
       }
       try{
         const response=await fetch('/api/status',{cache:'no-store'});
         if(!response.ok)throw new Error('HTTP '+response.status);
         const data=await response.json();
+        if(actionPending)return;
         if(!data.instance_id||!data.availability_zone||!data.private_ip)throw new Error('Identidad incompleta');
         el('mode').textContent='Respuesta real de AWS';el('mode').className='pill live';
         render(data);
       }catch(error){
+        if(actionPending)return;
         current=null;el('mode').textContent='Consulta no disponible';el('mode').className='pill preview';
         el('details').textContent='No hay confirmación de estado: '+error.message;updateButton();
       }
       try{
         const response=await fetch('/api/group',{cache:'no-store'});
         const data=await response.json();
+        if(actionPending)return;
         renderGroup(response.ok?data:{available:false,error:data.error||'HTTP '+response.status});
-      }catch(error){renderGroup({available:false,error:error.message})}
+      }catch(error){if(!actionPending)renderGroup({available:false,error:error.message})}
+    }
+    async function prepareAction(kind){
+      const response=await fetch('/api/prepare-'+kind,{method:'POST',cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||'HTTP '+response.status);
+      if(!data.instance_id||!data.status||data.status.instance_id!==data.instance_id)throw new Error('Identidad incompleta al preparar la acción');
+      render(data.status);
+      return data.instance_id;
+    }
+    async function releaseAction(){
+      try{await fetch('/api/release-action',{method:'POST',cache:'no-store'})}catch(_){}
     }
     el('fault-button').onclick=async()=>{
-      await refresh();if(!current||current.health!=='ok'||current.cpu_load_active||!group||!group.ready_for_fault||faultEvent&&faultEvent.accepted&&!faultEvent.recovered)return;
-      const id=current.instance_id;
-      const answer=prompt('Para iniciar la falla local escribe exactamente: FALLA '+id);
-      if(answer!=='FALLA '+id)return;
-      el('fault-button').disabled=true;
+      if(!current||current.health!=='ok'||current.cpu_load_active||!group||!group.ready_for_fault||faultEvent&&faultEvent.accepted&&!faultEvent.recovered||actionPending)return;
+      actionPending=true;updateButton();
+      let id=current.instance_id;
+      let accepted=false;
       try{
+        id=await prepareAction('fault');
+        const answer=prompt('Para iniciar la falla local escribe exactamente: FALLA '+id);
+        if(answer!=='FALLA '+id)return;
         const response=await fetch('/api/fault',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_instance:id,confirmation:answer,confirmed:el('confirm-base').checked&&el('confirm-time').checked})});
         const result=await response.json();
+        accepted=response.ok;
         saveFaultEvent({accepted:response.ok,instance_id:id,result,requested_at_utc:new Date().toISOString()});
         el('button-note').textContent=response.ok?'Falla solicitada: observe AWS y el registro externo.':'Solicitud rechazada; consulte el resultado.';
       }catch(error){saveFaultEvent({accepted:false,instance_id:id,error:error.message,requested_at_utc:new Date().toISOString()})}
-      updateButton();
+      finally{if(!accepted)await releaseAction();actionPending=false;updateButton()}
     };
     el('load-button').onclick=async()=>{
-      await refresh();if(!current||current.health!=='ok'||current.cpu_load_active)return;
-      const id=current.instance_id;
-      const answer=prompt('Para iniciar cinco minutos de carga CPU escribe exactamente: CARGA '+id);
-      if(answer!=='CARGA '+id)return;
-      el('load-button').disabled=true;
+      if(!current||current.health!=='ok'||current.cpu_load_active||actionPending)return;
+      actionPending=true;updateButton();
+      let id=current.instance_id;
+      let accepted=false;
       try{
+        id=await prepareAction('load');
+        const answer=prompt('Para iniciar cinco minutos de carga CPU escribe exactamente: CARGA '+id);
+        if(answer!=='CARGA '+id)return;
         const response=await fetch('/api/load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_instance:id,confirmation:answer,confirmed:el('confirm-load').checked})});
         const result=await response.json();
+        accepted=response.ok;
+        if(accepted)loadEvent={instance_id:id,until_utc:result.until_utc};
         el('details').textContent=JSON.stringify(result,null,2);
         el('load-note').textContent=response.ok?'Carga iniciada en '+id+'; observe CloudWatch.':'Solicitud rechazada; consulte el resultado.';
       }catch(error){el('details').textContent='Sin confirmación: '+error.message+'; consulte el estado antes de repetir.';}
+      finally{if(!accepted)await releaseAction();actionPending=false;updateButton()}
     };
     renderFaultEvent();refresh();if(!preview)setInterval(refresh,15000);
   </script>

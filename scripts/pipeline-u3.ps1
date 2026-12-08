@@ -1,10 +1,13 @@
 # Pipeline Red Aula U3 para PowerShell en VS Code.
 # Uso: .\scripts\pipeline-u3.ps1 check|plan|apply|verify|destroy
+# Tras una falla: .\scripts\pipeline-u3.ps1 verify -FailedInstanceId i-...
 
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('check', 'plan', 'apply', 'verify', 'destroy')]
-    [string]$Stage
+    [string]$Stage,
+    [ValidatePattern('^i-[0-9a-f]+$')]
+    [string]$FailedInstanceId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -233,9 +236,21 @@ function Verify {
 
         $memberCount = Count-Ids $members
         $targetCount = Count-Ids $targets
-        Write-Host "Salud ${attempt}/30: miembros=$memberCount destinos=$targetCount HTTP=$httpCode grupoAWS=$groupReady"
+        $replacementObserved = $true
+        if ($FailedInstanceId) {
+            $healthyMemberIds = @($members -split '\s+' | Where-Object { $_ })
+            $healthyTargetIds = @($targets -split '\s+' | Where-Object { $_ })
+            $replacementObserved = $FailedInstanceId -notin $healthyMemberIds -and
+                $FailedInstanceId -notin $healthyTargetIds
+        }
+        $healthLine = "Salud ${attempt}/30: miembros=$memberCount destinos=$targetCount HTTP=$httpCode grupoAWS=$groupReady"
+        if ($FailedInstanceId) {
+            $healthLine += " reemplazo=$replacementObserved"
+        }
+        Write-Host $healthLine
 
-        if ($memberCount -ge 2 -and $targetCount -ge 2 -and $httpCode -eq '200' -and $groupReady) {
+        if ($memberCount -ge 2 -and $targetCount -ge 2 -and $httpCode -eq '200' -and
+            $groupReady -and $replacementObserved) {
             break
         }
         if ($attempt -lt 30) {
@@ -255,13 +270,21 @@ function Verify {
     if (-not $groupReady) {
         throw 'El portal no confirmo dos destinos saludables mediante /api/group desde la EC2.'
     }
+    if (-not $replacementObserved) {
+        throw "La instancia fallada $FailedInstanceId sigue como miembro o destino saludable."
+    }
 
     terraform plan -input=false -detailed-exitcode -no-color
     if ($LASTEXITCODE -ne 0) {
         throw "El plan posterior no esta limpio (codigo $LASTEXITCODE). Reviselo."
     }
 
-    Write-Host 'Verificacion correcta: dos miembros, dos destinos, HTTP 200, /api/group y plan sin cambios.'
+    if ($FailedInstanceId) {
+        Write-Host "Recuperacion verificada: $FailedInstanceId ya no es miembro ni destino saludable; dos miembros, dos destinos, HTTP 200, /api/group y plan sin cambios."
+    }
+    else {
+        Write-Host 'Salud actual verificada: dos miembros, dos destinos, HTTP 200, /api/group y plan sin cambios.'
+    }
 }
 
 function Destroy-Lab {

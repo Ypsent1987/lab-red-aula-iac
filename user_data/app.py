@@ -9,6 +9,7 @@ import urllib.request
 import boto3
 from botocore.config import Config
 from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +24,9 @@ LOAD_LOCK = threading.Lock()
 LOAD_PROCESS = None
 LOAD_UNTIL = None
 LOAD_SECONDS = 300
+ACTION_COOKIE = 'RED_AULA_U3_ACTION'
+ACTION_COOKIE_CLEAR = (ACTION_COOKIE +
+                       '=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; SameSite=Lax')
 GROUP_LOCK = threading.Lock()
 GROUP_CACHE = (0.0, None)
 AWS_CONFIG = Config(connect_timeout=2, read_timeout=3, retries={'max_attempts': 1})
@@ -133,7 +137,7 @@ def status():
 class Handler(BaseHTTPRequestHandler):
     server_version = 'RedAulaU3'
 
-    def reply(self, code, body, content_type='application/json'):
+    def reply(self, code, body, content_type='application/json', headers=None):
         raw = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode('utf-8')
         self.send_response(code)
         self.send_header('Content-Type', content_type + '; charset=utf-8')
@@ -142,6 +146,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -166,6 +172,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route = urlsplit(self.path).path
+        if route == '/api/release-action':
+            self.reply(200, {'released': True},
+                       headers={'Set-Cookie': ACTION_COOKIE_CLEAR})
+            return
+        if route in ('/api/prepare-fault', '/api/prepare-load'):
+            if FAULT.exists() or load_status()[0]:
+                self.reply(409, {'error': 'Espere a que termine la falla o la carga local'})
+                return
+            if route == '/api/prepare-fault':
+                group = group_status(force=True)
+                if not group['ready_for_fault']:
+                    self.reply(409, {'error': 'Se requieren dos miembros y destinos saludables',
+                                     'group': group})
+                    return
+            self.reply(200, {'instance_id': IDENTITY['instance_id'], 'status': status()},
+                       headers={'Set-Cookie': ACTION_COOKIE + '=' + IDENTITY['instance_id'] +
+                                '; Max-Age=120; Expires=' +
+                                format_datetime(datetime.now(timezone.utc) + timedelta(seconds=120), usegmt=True) +
+                                '; Path=/; HttpOnly; SameSite=Lax'})
+            return
         if route not in ('/api/fault', '/api/load'):
             self.reply(404, {'error': 'Ruta no encontrada'})
             return
@@ -211,7 +237,8 @@ class Handler(BaseHTTPRequestHandler):
                      instance_id, LOAD_SECONDS, LOAD_PROCESS.pid)
             self.reply(202, {'event': 'local_cpu_load', 'instance_id': instance_id,
                              'duration_seconds': LOAD_SECONDS, 'cpu_workers': 1,
-                             'until_utc': LOAD_UNTIL})
+                             'until_utc': LOAD_UNTIL},
+                       headers={'Set-Cookie': ACTION_COOKIE_CLEAR})
             return
         if load_status()[0]:
             self.reply(409, {'error': 'Espere a que termine la carga CPU antes de iniciar la falla'})
@@ -225,7 +252,8 @@ class Handler(BaseHTTPRequestHandler):
                  'started_at_utc': utc_now()}
         FAULT.write_text(json.dumps(event), encoding='utf-8')
         LOG.warning('Falla local activada instance=%s', instance_id)
-        self.reply(202, {'message': 'Falla local activada; observar Target Group y ASG', **event})
+        self.reply(202, {'message': 'Falla local activada; observar Target Group y ASG', **event},
+                   headers={'Set-Cookie': ACTION_COOKIE_CLEAR})
 
     def log_message(self, fmt, *args):
         LOG.info('%s %s', self.client_address[0], fmt % args)

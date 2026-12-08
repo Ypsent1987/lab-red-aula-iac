@@ -23,9 +23,9 @@ resource "aws_lb_target_group" "web" {
   vpc_id      = var.vpc_id
 
   stickiness {
-    type            = "lb_cookie"
-    cookie_duration = 60
-    enabled         = true
+    type        = "app_cookie"
+    cookie_name = "RED_AULA_U3_ACTION"
+    enabled     = true
   }
 
   health_check {
